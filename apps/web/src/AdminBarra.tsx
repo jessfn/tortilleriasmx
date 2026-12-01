@@ -48,7 +48,7 @@ function MenuCuenta({ usuario, alPerfil, alInicio, alSalir }: { usuario: Sesion[
   );
 
   return (
-    <div ref={caja} className="relative">
+    <div ref={caja} className="relative shrink-0">
       <button
         onClick={() => setAbierto(!abierto)}
         aria-haspopup="menu"
@@ -117,10 +117,41 @@ export default function AdminBarra({
     window.addEventListener("resize", f);
     return () => window.removeEventListener("resize", f);
   }, []);
-  const maxVisibles = ancho >= 1800 ? 10 : ancho >= 1600 ? 9 : ancho >= 1440 ? 7 : ancho >= 1280 ? 5 : 4;
-  let visibles = arriba.slice(0, maxVisibles);
+  // Cuántas caben se MIDE (no se adivina por el ancho de la pantalla): cada pestaña ocupa lo que ocupa su texto y su insignia
+  // (p. ej. "Revisión 2417"), y lo que no cabe en el espacio real de la barra va en "Más". Así nunca se enciman con la campana ni con la cuenta.
+  const navCaja = useRef<HTMLElement>(null);
+  const medidas = useRef<HTMLUListElement>(null);
+  const [maxVisibles, setMaxVisibles] = useState(arriba.length);
   const iActiva = arriba.findIndex((p) => p.id === activa);
-  if (iActiva >= maxVisibles && maxVisibles > 1) visibles = [...visibles.slice(0, maxVisibles - 1), arriba[iActiva]];
+  const firma = arriba.map((p) => `${p.id}:${p.texto}:${p.insignia ?? ""}`).join("|");
+  useLayoutEffect(() => {
+    const calcular = () => {
+      const disponible = navCaja.current?.clientWidth ?? 0;
+      const els = medidas.current ? ([...medidas.current.children] as HTMLElement[]) : [];
+      if (!disponible || els.length < arriba.length + 1) return;
+      const GAP = 4;
+      const w = els.slice(0, arriba.length).map((e) => e.offsetWidth + GAP);
+      const mas = els[arriba.length].offsetWidth + GAP;
+      const total = w.reduce((a, b) => a + b, 0);
+      if (total <= disponible) return setMaxVisibles(arriba.length);
+      // las primeras que quepan dejando lugar para "Más"; si la activa queda fuera, ocupa el último lugar (también debe caber)
+      let n = 0, suma = 0;
+      while (n < arriba.length && suma + w[n] + mas <= disponible) suma += w[n++];
+      if (iActiva >= n && n > 0) {
+        let k = n;
+        const base = (m: number) => w.slice(0, m - 1).reduce((a, b) => a + b, 0) + w[iActiva] + mas;
+        while (k > 1 && base(k) > disponible) k--;
+        n = k;
+      }
+      setMaxVisibles(Math.max(1, n));
+    };
+    calcular();
+    const ro = new ResizeObserver(calcular);
+    if (navCaja.current) ro.observe(navCaja.current);
+    return () => ro.disconnect();
+  }, [firma, iActiva]); // eslint-disable-line react-hooks/exhaustive-deps
+  let visibles = arriba.slice(0, maxVisibles);
+  if (iActiva >= maxVisibles && maxVisibles >= 1) visibles = [...visibles.slice(0, maxVisibles - 1), arriba[iActiva]];
   const masItems = arriba.filter((p) => !visibles.some((v) => v.id === p.id));
   // Barra inferior (teléfono y tableta vertical): las que caben a 64 px mínimo, contando el botón "Más"
   const espacios = Math.max(4, Math.min(8, Math.floor(ancho / 64)));
@@ -163,7 +194,7 @@ export default function AdminBarra({
       <header className="relative shrink-0 border-b border-white/10 bg-guinda-oscuro pt-[env(safe-area-inset-top)] text-white">
         <div className="mx-auto flex h-14 w-full max-w-[96rem] items-center gap-2 px-3 lg:gap-6 lg:px-6">
           {/* Marca + a qué panel se entró */}
-          <div className="flex min-w-0 items-baseline gap-2.5">
+          <div className="flex shrink-0 items-baseline gap-2.5">
             <span className="font-patria text-[1.35rem] font-normal leading-none">
               Tortillerías<span className="font-sans font-extrabold text-dorado">MX</span>
             </span>
@@ -171,13 +202,24 @@ export default function AdminBarra({
           </div>
 
           {/* Secciones: una sola fila (en teléfono van abajo) */}
-          <nav className="hidden min-w-0 flex-1 lg:block" aria-label="Secciones">
+          <nav ref={navCaja} className="relative hidden min-w-0 flex-1 overflow-visible lg:block" aria-label="Secciones">
+            {/* Copia invisible de TODAS las pestañas (y de "Más") solo para medir cuánto ocupa cada una */}
+            <ul ref={medidas} aria-hidden className="pointer-events-none invisible absolute left-0 top-0 flex h-0 items-center gap-1 overflow-hidden">
+              {arriba.map((p) => (
+                <li key={p.id} className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-[13px] font-medium">
+                  <p.icono className="h-4 w-4" />
+                  {p.texto}
+                  {!!p.insignia && <span className="rounded-full px-1.5 text-[10px] font-bold leading-4">{p.insignia}</span>}
+                </li>
+              ))}
+              <li className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-[13px] font-medium"><Ellipsis className="h-4 w-4" /> Más <span className="h-1.5 w-1.5" /></li>
+            </ul>
             <ul ref={lista} className="relative flex items-center gap-1">
               <li aria-hidden className={`pointer-events-none absolute left-0 top-0 h-full rounded-lg bg-white/12 ring-1 ring-white/10 transition-[transform,width,opacity] duration-300 ease-[cubic-bezier(.34,1.3,.5,1)] ${pastilla ? "opacity-100" : "opacity-0"}`} style={{ width: pastilla?.w ?? 0, transform: `translateX(${pastilla?.x ?? 0}px)` }} />
               {visibles.map((p) => {
                 const on = p.id === activa;
                 return (
-                  <li key={p.id}>
+                  <li key={p.id} className="shrink-0">
                     <button
                       onClick={() => alCambiar(p.id)}
                       aria-current={on ? "page" : undefined}
@@ -191,7 +233,7 @@ export default function AdminBarra({
                 );
               })}
               {masItems.length > 0 && (
-                <li ref={masCaja} className="relative">
+                <li ref={masCaja} className="relative shrink-0">
                   <button onClick={() => setMasAbierto((v) => !v)} aria-expanded={masAbierto} aria-haspopup="menu" className="relative z-10 flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-[13px] font-medium text-white/60 transition-colors hover:bg-white/6 hover:text-white">
                     <Ellipsis className="h-4 w-4" aria-hidden /> Más
                     {masItems.some((p) => p.insignia) && <span className="h-1.5 w-1.5 rounded-full bg-dorado" aria-hidden />}
