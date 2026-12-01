@@ -59,7 +59,8 @@ export default function App() {
     borrarTodo(); // también borra cualquier borrador de captura con datos personales
     setSaliendo(null);
     setSesion(null);
-    setVista("inicio");
+    // El panel administrativo regresa a SU inicio de sesión (/acceso), nunca a la bienvenida de la app de censadores
+    setVista(ES_ADMIN ? "login" : "inicio");
     // El catálogo de estados NO se borra: no tiene datos personales y es pesado de volver a bajar
   }, []);
 
@@ -181,7 +182,8 @@ export default function App() {
       />
     );
 
-  if (vista === "inicio")
+  // En el panel administrativo no existe la bienvenida de la app: siempre su propio inicio de sesión
+  if (vista === "inicio" && !ES_ADMIN)
     return (
       <Inicio
         sesion={sesion}
